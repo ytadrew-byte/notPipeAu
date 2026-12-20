@@ -185,15 +185,19 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
             selectedFps = 30;
         }
 
-        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\","
-                + "\"options\":{"
-                + "\"mode\":\"audio\","
-                + "\"format\":\"" + extension + "\","
-                + "\"audioItag\":\"" + selected.itag + "\","
-                + "\"audioCodec\":\"" + codec + "\","
-                + "\"allowQualityFallback\":false,"
-                + "\"sponsorBlock\":false,"
-                + "\"thumbnailOnly\":false}}";
+        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\",
+                + "\"options\":{
+                + "\"mode\":\"video\",
+                + "\"quality\":\"" + quality + "\",
+                + "\"format\":\"mp4\",
+                + "\"videoItag\":\"" + selectedItag + "\",
+                + "\"height\":" + selectedHeight + ",
+                + "\"fps\":" + selectedFps + ",
+                + "\"videoCodec\":\"" + selectedCodec + "\",
+                + "\"allowQualityFallback\":false,
+                + "\"sponsorBlock\":false,
+                + "\"sponsorBlockCategories\":[\"sponsor\",\"intro\"],
+                + "\"thumbnailOnly\":false,
                 + "\"subtitles\":{\"enabled\":false,\"auto\":false,\"embed\":false,\"languages\":[\"en\"],\"format\":\"srt\"}}}";
 
         req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
