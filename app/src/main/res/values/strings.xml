@@ -186,4 +186,10 @@
     <string name="instance_connect_failed">Failed to connect to this instance.</string>
     <string name="fetch_video_url_failed">Failed to fetch video URL</string>
     <string name="download_failed_retries">Download failed after multiple attempts.</string>
+    <string name="download_folder_desc">Choose where notPipe saves downloaded audio.</string>
+    <string name="choose_download_folder">Choose folder</string>
+    <string name="download_folder_selected">Folder selected (change)</string>
+    <string name="download_folder_saved">Download folder saved</string>
+    <string name="download_folder_error">Could not save access to the selected folder</string>
+    <string name="download_folder_saf_unavailable">Folder selection requires Android 5.0 or later</string>
 </resources>
