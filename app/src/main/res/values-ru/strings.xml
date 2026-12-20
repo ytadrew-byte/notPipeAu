@@ -207,4 +207,6 @@
     <string name="download_folder_saved">Папка для загрузок сохранена</string>
     <string name="download_folder_error">Не удалось сохранить доступ к выбранной папке</string>
     <string name="download_folder_saf_unavailable">Выбор папки доступен начиная с Android 5.0</string>
+    <string name="choose_audio_quality">Выберите качество аудио</string>
+    <string name="invalid_video_link">Не удалось распознать ссылку на видео YouTube</string>
 </resources>
