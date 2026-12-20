@@ -2547,7 +2547,7 @@ public class VideoActivity extends Activity {
         }
     }
 
-    private class AudioDownloadTask extends LegacyTask<String, Integer, String> {
+    private class AudioDownloadTask extends LegacyTask<String, String, String> {
         private final io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selectedStream;
         private android.app.ProgressDialog progressDialog;
         private String errorMessage;
@@ -2593,14 +2593,18 @@ public class VideoActivity extends Activity {
                         if (isCancelled()) return false;
                         long now = System.currentTimeMillis();
                         if (lastUpdateTime == 0 || now - lastUpdateTime >= 500) {
-                            int percent = totalBytes > 0 ? (int) ((bytesDownloaded * 100) / totalBytes) : -1;
-                            publishProgress(percent);
+                            if (totalBytes > 0) {
+                                int percent = (int) ((bytesDownloaded * 100) / totalBytes);
+                                publishProgress("P:" + percent);
+                            } else {
+                                publishProgress("B:" + String.format(Locale.US, "%.1f", bytesDownloaded / (1024.0 * 1024.0)));
+                            }
                             lastUpdateTime = now;
                         }
                         return true;
                     }
                 };
-                publishProgress(-1);
+                publishProgress("R");
                 if (treeUriString != null && treeUriString.length() > 0 && android.os.Build.VERSION.SDK_INT >= 21) {
                     Uri treeUri = Uri.parse(treeUriString);
                     Uri parentDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri,
@@ -2639,13 +2643,17 @@ public class VideoActivity extends Activity {
         }
 
         @Override
-        protected void onProgressUpdate(Integer... values) {
-            if (progressDialog == null || !progressDialog.isShowing() || isCancelled()) return;
-            if (progressDialog.isIndeterminate()) {
-                progressDialog.setIndeterminate(false);
+        protected void onProgressUpdate(String... values) {
+            if (progressDialog == null || !progressDialog.isShowing() || isCancelled() || values.length == 0) return;
+            String value = values[0];
+            if (value.startsWith("P:")) {
+                if (progressDialog.isIndeterminate()) progressDialog.setIndeterminate(false);
                 progressDialog.setMessage(getString(R.string.downloading_audio));
+                try { progressDialog.setProgress(Integer.parseInt(value.substring(2))); } catch (NumberFormatException ignored) {}
+            } else if (value.startsWith("B:")) {
+                progressDialog.setIndeterminate(true);
+                progressDialog.setMessage(getString(R.string.downloaded_audio_mb, value.substring(2)));
             }
-            if (values.length > 0 && values[0] >= 0) progressDialog.setProgress(values[0]);
         }
 
         @Override
