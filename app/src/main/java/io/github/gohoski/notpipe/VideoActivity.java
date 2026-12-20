@@ -179,11 +179,11 @@ public class VideoActivity extends Activity {
         context = this;
 
         Intent intent = getIntent();
-        Uri uri = intent.getData();
-        if (uri == null) {
-            videoId = intent.getStringExtra("ID");
-        } else {
-            videoId = uri.getHost().contains("youtube.com") ? uri.getQueryParameter("v") : uri.getLastPathSegment();
+        videoId = getVideoIdFromIntent(intent);
+        if (videoId == null || videoId.length() == 0) {
+            Toast.makeText(this, R.string.invalid_video_link, Toast.LENGTH_LONG).show();
+            finish();
+            return;
         }
 
         relatedAdapter = new VideoAdapter(this, R.layout.item_video, relatedVideos);
@@ -230,6 +230,56 @@ public class VideoActivity extends Activity {
             loadVideoTask = new LoadVideoTask();
             loadVideoTask.execute(videoId);
         }
+    }
+
+
+    private String getVideoIdFromIntent(Intent intent) {
+        if (intent == null) return null;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+            return extractYouTubeId(shared);
+        }
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            return extractYouTubeId(intent.getData().toString());
+        }
+        return intent.getStringExtra("ID");
+    }
+
+    private String extractYouTubeId(String text) {
+        if (text == null) return null;
+        String[] parts = text.trim().split("\\s+");
+        for (int i = 0; i < parts.length; i++) {
+            String candidate = parts[i].replaceAll("^[\\(\\[\\{<]+|[\\)\\]\\}>,.]+$", "");
+            try {
+                Uri uri = Uri.parse(candidate);
+                String host = uri.getHost();
+                if (host == null) continue;
+                host = host.toLowerCase(Locale.US);
+                if ("youtu.be".equals(host)) {
+                    String id = uri.getLastPathSegment();
+                    if (isValidYouTubeId(id)) return id;
+                } else if (host.equals("youtube.com") || host.endsWith(".youtube.com")) {
+                    String id = uri.getQueryParameter("v");
+                    if (!isValidYouTubeId(id)) {
+                        String path = uri.getPath();
+                        if (path != null) {
+                            String[] segments = path.split("/");
+                            if (segments.length >= 3 &&
+                                    ("shorts".equals(segments[1]) || "live".equals(segments[1]) || "embed".equals(segments[1]))) {
+                                id = segments[2];
+                            }
+                        }
+                    }
+                    if (isValidYouTubeId(id)) return id;
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    private boolean isValidYouTubeId(String id) {
+        return id != null && id.matches("[A-Za-z0-9_-]{11}");
     }
 
     /**
