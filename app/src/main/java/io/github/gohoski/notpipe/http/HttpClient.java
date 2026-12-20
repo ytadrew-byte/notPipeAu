@@ -273,6 +273,34 @@ public class HttpClient {
      * @param listener Callback for download progress updates
      * @throws IOException If there's an error downloading or saving
      */
+    public static void downloadToStream(String urlString, OutputStream output, int timeout,
+                                         DownloadProgressListener listener) throws IOException {
+        HttpRequest request = new HttpRequest(urlString, "");
+        InputStream in = null;
+        java.io.BufferedOutputStream bout = null;
+        try {
+            in = execute(request, timeout);
+            long totalBytes = in instanceof ConnectionInputStream
+                    ? ((ConnectionInputStream) in).getContentLength() : -1;
+            bout = new java.io.BufferedOutputStream(output, 65536);
+            byte[] buffer = new byte[16384];
+            int bytesRead;
+            long bytesDownloaded = 0;
+            while ((bytesRead = in.read(buffer)) != -1) {
+                bout.write(buffer, 0, bytesRead);
+                bytesDownloaded += bytesRead;
+                if (listener != null && !listener.onProgress(bytesDownloaded, totalBytes)) {
+                    throw new IOException("Download aborted by client request.");
+                }
+            }
+            bout.flush();
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) {}
+            if (bout != null) try { bout.close(); } catch (IOException ignored) {}
+            else if (output != null) try { output.close(); } catch (IOException ignored) {}
+        }
+    }
+
     public static void downloadToFile(String urlString, String outputPath, int timeout, DownloadProgressListener listener) throws IOException {
         HttpRequest request = new HttpRequest(urlString, "");
         InputStream in = null;
