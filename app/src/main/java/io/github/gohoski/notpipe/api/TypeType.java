@@ -284,15 +284,15 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
         String itag = String.valueOf(selected.getInt("itag", 0));
         if ("0".equals(itag)) throw new IOException("Audio stream has no itag");
 
-        String body = "{\\"url\\":\\"https://www.youtube.com/watch?v=" + id + "\\","
-                + "\\"options\\":{"
-                + "\\"mode\\":\\"audio\\","
-                + "\\"format\\":\\"" + extension + "\\","
-                + "\\"audioItag\\":\\"" + itag + "\\","
-                + "\\"audioCodec\\":\\"" + codec + "\\","
-                + "\\"allowQualityFallback\\":false,"
-                + "\\"sponsorBlock\\":false,"
-                + "\\"thumbnailOnly\\":false}}";
+        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\","
+                + "\"options\":{"
+                + "\"mode\":\"audio\","
+                + "\"format\":\"" + extension + "\","
+                + "\"audioItag\":\"" + itag + "\","
+                + "\"audioCodec\":\"" + codec + "\","
+                + "\"allowQualityFallback\":false,"
+                + "\"sponsorBlock\":false,"
+                + "\"thumbnailOnly\":false}}";
 
         req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
         JSONObject response = JSON.getObject(HttpClient.executeToString(req, timeout));
