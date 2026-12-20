@@ -201,4 +201,10 @@
     <string name="fetch_video_url_failed">Не удалось получить ссылку на видео</string>
     <string name="download_failed_retries">Загрузка не удалась после нескольких попыток.</string>
     <string name="show_instance_list">Показать список инстансов</string>
+    <string name="download_folder_desc">Выберите папку, в которую notPipe будет сохранять скачанное аудио.</string>
+    <string name="choose_download_folder">Выбрать папку</string>
+    <string name="download_folder_selected">Папка выбрана (изменить)</string>
+    <string name="download_folder_saved">Папка для загрузок сохранена</string>
+    <string name="download_folder_error">Не удалось сохранить доступ к выбранной папке</string>
+    <string name="download_folder_saf_unavailable">Выбор папки доступен начиная с Android 5.0</string>
 </resources>
