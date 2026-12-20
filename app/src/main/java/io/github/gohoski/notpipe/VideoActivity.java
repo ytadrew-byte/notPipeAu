@@ -2513,8 +2513,10 @@ public class VideoActivity extends Activity {
                 publishProgress(-1);
                 if (treeUriString != null && treeUriString.length() > 0 && android.os.Build.VERSION.SDK_INT >= 21) {
                     Uri treeUri = Uri.parse(treeUriString);
+                    Uri parentDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri,
+                            DocumentsContract.getTreeDocumentId(treeUri));
                     String mimeType = "m4a".equalsIgnoreCase(resolved[1]) ? "audio/mp4" : "audio/webm";
-                    createdDocumentUri = DocumentsContract.createDocument(getContentResolver(), treeUri, mimeType, fileName);
+                    createdDocumentUri = DocumentsContract.createDocument(getContentResolver(), parentDocumentUri, mimeType, fileName);
                     if (createdDocumentUri == null) throw new IOException("Unable to create file in selected folder");
                     OutputStream output = getContentResolver().openOutputStream(createdDocumentUri, "w");
                     if (output == null) throw new IOException("Unable to open file in selected folder");
