@@ -478,6 +478,37 @@ public class Manager {
         return hqInstances;
     }
 
+    /**
+     * Resolves an audio-only artifact through the configured TypeType instances.
+     * The returned array contains the artifact URL followed by its extension.
+     */
+    public String[] getAudioDownload(String videoId, int timeout) throws IOException {
+        initializeInstances();
+        List<TypeType> candidates = new ArrayList<TypeType>();
+        for (int i = 0; i < metadataInstances.size(); i++) {
+            Metadata metadata = metadataInstances.get(i);
+            if (metadata instanceof TypeType) candidates.add((TypeType) metadata);
+        }
+        if (candidates.isEmpty()) {
+            throw new IOException("No TypeType instances are configured for audio downloads");
+        }
+
+        IOException lastError = null;
+        while (!candidates.isEmpty()) {
+            int index = random.nextInt(candidates.size());
+            TypeType current = candidates.remove(index);
+            try {
+                return current.getAudioDownload(videoId, timeout);
+            } catch (ContentUnavailableException e) {
+                throw e;
+            } catch (IOException e) {
+                lastError = e;
+            }
+        }
+        if (lastError != null) throw lastError;
+        throw new IOException("Unable to resolve an audio stream");
+    }
+
     public static class InstanceInfo {
         public VideoStream instance;
         public String host;
