@@ -2158,6 +2158,9 @@ public class VideoActivity extends Activity {
         if (itemId == R.id.action_video_quality) {
             showQualityDialog();
             return true;
+        } else if (itemId == R.id.action_download_audio) {
+            startAudioDownload();
+            return true;
         } else if (itemId == R.id.action_full_screen) {
             enterFullscreenByConfig();
             return true;
@@ -2446,6 +2449,138 @@ public class VideoActivity extends Activity {
                 spinner.setSelection(i);
                 return;
             }
+        }
+    }
+
+    private void startAudioDownload() {
+        if (video == null || videoId == null || videoId.length() == 0) {
+            Toast.makeText(context, R.string.wait_for_load, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AudioDownloadTask().execute(videoId);
+    }
+
+    private class AudioDownloadTask extends LegacyTask<String, Integer, File> {
+        private android.app.ProgressDialog progressDialog;
+        private String errorMessage;
+
+        @Override
+        protected void onPreExecute() {
+            progressDialog = new android.app.ProgressDialog(context);
+            progressDialog.setTitle(R.string.download_audio);
+            progressDialog.setMessage(getString(R.string.resolving_audio));
+            progressDialog.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
+            progressDialog.setMax(100);
+            progressDialog.setIndeterminate(true);
+            progressDialog.setCancelable(true);
+            progressDialog.setButton(DialogInterface.BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
+                    new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            cancel(true);
+                        }
+                    });
+            progressDialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
+                @Override
+                public void onCancel(DialogInterface dialog) {
+                    cancel(true);
+                }
+            });
+            progressDialog.show();
+        }
+
+        @Override
+        protected File doInBackground(String... params) {
+            try {
+                String[] resolved = Manager.getInstance().getAudioDownload(params[0], HttpClient.CONVERSION_TIMEOUT);
+                if (isCancelled()) return null;
+
+                String folderPath = config.getDownloadFolder();
+                if (folderPath == null || folderPath.trim().length() == 0 || !folderPath.startsWith("/")) {
+                    folderPath = Config.DEFAULT_DOWNLOAD_FOLDER;
+                }
+                File downloadDir = new File(folderPath.trim());
+                if (!downloadDir.exists() && !downloadDir.mkdirs()) {
+                    throw new IOException("Unable to create download folder");
+                }
+                if (!downloadDir.isDirectory() || !downloadDir.canWrite()) {
+                    throw new IOException("Download folder is not writable");
+                }
+
+                String sanitizedTitle = video != null && video.title != null
+                        ? video.title.replaceAll("[\\\\/:*?\\"<>|]", "_").trim()
+                        : params[0];
+                if (sanitizedTitle.length() == 0) sanitizedTitle = params[0];
+                final File destination = new File(downloadDir, sanitizedTitle + "." + resolved[1]);
+
+                publishProgress(-1);
+                HttpClient.downloadToFile(resolved[0], destination.getAbsolutePath(),
+                        HttpClient.CONVERSION_TIMEOUT, new HttpClient.DownloadProgressListener() {
+                    private long lastUpdateTime;
+                    private long lastUpdateBytes;
+
+                    @Override
+                    public boolean onProgress(long bytesDownloaded, long totalBytes) {
+                        if (isCancelled()) return false;
+                        long now = System.currentTimeMillis();
+                        if (lastUpdateTime == 0) {
+                            lastUpdateTime = now;
+                            lastUpdateBytes = bytesDownloaded;
+                            return true;
+                        }
+                        if (now - lastUpdateTime >= 500) {
+                            int percent = totalBytes > 0
+                                    ? (int) ((bytesDownloaded * 100) / totalBytes) : -1;
+                            publishProgress(percent);
+                            lastUpdateTime = now;
+                            lastUpdateBytes = bytesDownloaded;
+                        }
+                        return true;
+                    }
+                });
+                if (isCancelled()) {
+                    destination.delete();
+                    return null;
+                }
+                return destination;
+            } catch (Exception e) {
+                e.printStackTrace();
+                errorMessage = e.getMessage();
+                return null;
+            }
+        }
+
+        @Override
+        protected void onProgressUpdate(Integer... values) {
+            if (progressDialog == null || !progressDialog.isShowing() || isCancelled()) return;
+            if (progressDialog.isIndeterminate()) {
+                progressDialog.setIndeterminate(false);
+                progressDialog.setMessage(getString(R.string.downloading_audio));
+            }
+            if (values.length > 0 && values[0] >= 0) {
+                progressDialog.setProgress(values[0]);
+            }
+        }
+
+        @Override
+        protected void onPostExecute(File result) {
+            if (progressDialog != null && progressDialog.isShowing()) progressDialog.dismiss();
+            if (result != null && result.exists()) {
+                Toast.makeText(context, getString(R.string.download_complete, result.getName()),
+                        Toast.LENGTH_LONG).show();
+                try {
+                    sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(result)));
+                } catch (Exception ignored) {}
+            } else if (errorMessage != null && errorMessage.length() > 0) {
+                Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show();
+            } else if (!isCancelled()) {
+                Toast.makeText(context, R.string.download_failed, Toast.LENGTH_SHORT).show();
+            }
+        }
+
+        @Override
+        protected void onCancelled() {
+            if (progressDialog != null && progressDialog.isShowing()) progressDialog.dismiss();
         }
     }
 
