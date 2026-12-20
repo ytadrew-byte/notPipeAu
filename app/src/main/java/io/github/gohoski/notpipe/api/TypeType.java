@@ -246,7 +246,26 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
      * Creates an audio-only download job, preferring the original Opus stream.
      * Returns the completed artifact URL and its file extension.
      */
-    public String[] getAudioDownload(String id, int timeout) throws IOException {
+    public static class AudioStreamOption {
+        public String itag;
+        public String codec;
+        public String extension;
+        public long bitrate;
+        public long size;
+        public boolean original;
+        public TypeType source;
+
+        public String getDisplayName() {
+            StringBuilder label = new StringBuilder();
+            label.append(codec.toUpperCase()).append(" · ").append(extension.toUpperCase());
+            if (bitrate > 0) label.append(" · ").append(bitrate / 1000).append(" kbps");
+            if (size > 0) label.append(" · ").append(size / (1024 * 1024)).append(" MB");
+            if (original) label.append(" · original");
+            return label.toString();
+        }
+    }
+
+    public List<AudioStreamOption> getAudioStreamOptions(String id, int timeout) throws IOException {
         HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/streams/youtube/sabr/bootstrap")
                 .addParam("url", "https://www.youtube.com/watch?v=" + id).build();
         JSONObject bootstrap = JSON.getObject(HttpClient.executeToString(req, timeout));
@@ -255,49 +274,52 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
             throw new IOException("No audio streams available");
         }
 
-        JSONObject selected = null;
-        boolean selectedOpus = false;
-        boolean selectedOriginal = false;
+        List<AudioStreamOption> options = new ArrayList<AudioStreamOption>();
         for (int i = 0; i < audioStreams.size(); i++) {
             JSONObject stream = audioStreams.getObject(i);
-            String codec = stream.getString("codec", "").toLowerCase();
-            boolean opus = codec.contains("opus");
-            boolean aac = codec.contains("mp4a") || codec.contains("aac");
+            String rawCodec = stream.getString("codec", "").toLowerCase();
+            boolean opus = rawCodec.contains("opus");
+            boolean aac = rawCodec.contains("mp4a") || rawCodec.contains("aac");
             if (!opus && !aac) continue;
+            String itag = String.valueOf(stream.getInt("itag", 0));
+            if ("0".equals(itag)) continue;
 
-            boolean original = stream.getBoolean("isOriginal", false);
-            if (selected == null ||
-                    (opus && !selectedOpus) ||
-                    (opus == selectedOpus && original && !selectedOriginal)) {
-                selected = stream;
-                selectedOpus = opus;
-                selectedOriginal = original;
-            }
+            AudioStreamOption option = new AudioStreamOption();
+            option.itag = itag;
+            option.codec = opus ? "opus" : "aac";
+            option.extension = opus ? "webm" : "m4a";
+            option.bitrate = stream.getLong("bitrate", 0L);
+            option.size = stream.getLong("contentLength", stream.getLong("size", 0L));
+            option.original = stream.getBoolean("isOriginal", false);
+            option.source = this;
+            options.add(option);
         }
+        if (options.isEmpty()) throw new IOException("No supported Opus or AAC audio streams");
+        return options;
+    }
 
-        if (selected == null) {
-            throw new IOException("No supported Opus or AAC audio stream");
-        }
+    public String[] getAudioDownload(String id, int timeout) throws IOException {
+        List<AudioStreamOption> options = getAudioStreamOptions(id, timeout);
+        return getAudioDownload(id, options.get(0), timeout);
+    }
 
-        String extension = selectedOpus ? "webm" : "m4a";
-        String codec = selectedOpus ? "opus" : "aac";
-        String itag = String.valueOf(selected.getInt("itag", 0));
-        if ("0".equals(itag)) throw new IOException("Audio stream has no itag");
+    public String[] getAudioDownload(String id, AudioStreamOption selected, int timeout) throws IOException {
+        if (selected == null) throw new IOException("No audio stream selected");
+        String extension = selected.extension;
+        String codec = selected.codec;
+        String body = "{\\"url\\":\\"https://www.youtube.com/watch?v=" + id + "\\","
+                + "\\"options\\":{"
+                + "\\"mode\\":\\"audio\\","
+                + "\\"format\\":\\"" + extension + "\\","
+                + "\\"audioItag\\":\\"" + selected.itag + "\\","
+                + "\\"audioCodec\\":\\"" + codec + "\\","
+                + "\\"allowQualityFallback\\":false,"
+                + "\\"sponsorBlock\\":false,"
+                + "\\"thumbnailOnly\\":false}}";
 
-        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\","
-                + "\"options\":{"
-                + "\"mode\":\"audio\","
-                + "\"format\":\"" + extension + "\","
-                + "\"audioItag\":\"" + itag + "\","
-                + "\"audioCodec\":\"" + codec + "\","
-                + "\"allowQualityFallback\":false,"
-                + "\"sponsorBlock\":false,"
-                + "\"thumbnailOnly\":false}}";
-
-        req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
+        HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
         JSONObject response = JSON.getObject(HttpClient.executeToString(req, timeout));
         String jobId = response.getString("id");
-
         req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs/" + jobId + "/events")
                 .addHeader("Accept", "text/event-stream").build();
 
@@ -332,7 +354,6 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
                 try { in.close(); } catch (IOException ignored) {}
             }
         }
-
         throw new IOException("Audio download job ended without returning an artifact URL");
     }
 
