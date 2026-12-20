@@ -307,15 +307,15 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
         if (selected == null) throw new IOException("No audio stream selected");
         String extension = selected.extension;
         String codec = selected.codec;
-        String body = "{\\"url\\":\\"https://www.youtube.com/watch?v=" + id + "\\","
-                + "\\"options\\":{"
-                + "\\"mode\\":\\"audio\\","
-                + "\\"format\\":\\"" + extension + "\\","
-                + "\\"audioItag\\":\\"" + selected.itag + "\\","
-                + "\\"audioCodec\\":\\"" + codec + "\\","
-                + "\\"allowQualityFallback\\":false,"
-                + "\\"sponsorBlock\\":false,"
-                + "\\"thumbnailOnly\\":false}}";
+        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\","
+                + "\"options\":{"
+                + "\"mode\":\"audio\","
+                + "\"format\":\"" + extension + "\","
+                + "\"audioItag\":\"" + selected.itag + "\","
+                + "\"audioCodec\":\"" + codec + "\","
+                + "\"allowQualityFallback\":false,"
+                + "\"sponsorBlock\":false,"
+                + "\"thumbnailOnly\":false}}";
 
         HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
         JSONObject response = JSON.getObject(HttpClient.executeToString(req, timeout));
