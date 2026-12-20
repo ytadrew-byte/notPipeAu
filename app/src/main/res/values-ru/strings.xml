@@ -107,7 +107,7 @@
     <string name="sd_card">Чтобы продолжить, вставьте SD-карту</string>
     <string name="channel">Канал</string>
     <string name="download">Скачать</string>
-    <string name="download_audio">Скачать аудио (Opus)</string>
+    <string name="download_audio">Скачать аудио</string>
     <string name="resolving_audio">Получение аудиопотока…</string>
     <string name="downloading_audio">Загрузка аудио…</string>
     <string name="full_screen">Во весь экран</string>
