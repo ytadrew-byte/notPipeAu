@@ -2508,7 +2508,7 @@ public class VideoActivity extends Activity {
                 }
 
                 String sanitizedTitle = video != null && video.title != null
-                        ? video.title.replaceAll("[\\\\/:*?\\"<>|]", "_").trim()
+                        ? video.title.replaceAll("[\\\\/:*?\"<>|]", "_").trim()
                         : params[0];
                 if (sanitizedTitle.length() == 0) sanitizedTitle = params[0];
                 final File destination = new File(downloadDir, sanitizedTitle + "." + resolved[1]);
