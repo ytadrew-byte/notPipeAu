@@ -192,4 +192,6 @@
     <string name="download_folder_saved">Download folder saved</string>
     <string name="download_folder_error">Could not save access to the selected folder</string>
     <string name="download_folder_saf_unavailable">Folder selection requires Android 5.0 or later</string>
+    <string name="choose_audio_quality">Choose audio quality</string>
+    <string name="invalid_video_link">Could not recognize a YouTube video link</string>
 </resources>
