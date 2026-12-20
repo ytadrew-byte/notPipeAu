@@ -2564,6 +2564,7 @@ public class VideoActivity extends Activity {
             progressDialog.setMessage(getString(R.string.resolving_audio));
             progressDialog.setProgressStyle(android.app.ProgressDialog.STYLE_HORIZONTAL);
             progressDialog.setMax(100);
+            progressDialog.setProgressNumberFormat("");
             progressDialog.setIndeterminate(true);
             progressDialog.setCancelable(true);
             progressDialog.setButton(DialogInterface.BUTTON_NEGATIVE, context.getString(android.R.string.cancel),
