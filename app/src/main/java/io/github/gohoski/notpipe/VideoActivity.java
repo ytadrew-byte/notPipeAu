@@ -2509,13 +2509,53 @@ public class VideoActivity extends Activity {
             Toast.makeText(context, R.string.wait_for_load, Toast.LENGTH_SHORT).show();
             return;
         }
-        new AudioDownloadTask().execute(videoId);
+        new AudioOptionsTask().execute(videoId);
+    }
+
+    private class AudioOptionsTask extends LegacyTask<String, Void, List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption>> {
+        private String errorMessage;
+
+        @Override
+        protected List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> doInBackground(String... params) {
+            try {
+                return Manager.getInstance().getAudioStreamOptions(params[0], HttpClient.CONVERSION_TIMEOUT);
+            } catch (Exception e) {
+                errorMessage = e.getMessage();
+                return null;
+            }
+        }
+
+        @Override
+        protected void onPostExecute(final List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> options) {
+            if (isFinishing()) return;
+            if (options == null || options.isEmpty()) {
+                Toast.makeText(context, errorMessage != null ? errorMessage : getString(R.string.download_failed), Toast.LENGTH_LONG).show();
+                return;
+            }
+            final String[] labels = new String[options.size()];
+            for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).getDisplayName();
+            new AlertDialog.Builder(context)
+                    .setTitle(R.string.choose_audio_quality)
+                    .setItems(labels, new DialogInterface.OnClickListener() {
+                        @Override
+                        public void onClick(DialogInterface dialog, int which) {
+                            new AudioDownloadTask(options.get(which)).execute(videoId);
+                        }
+                    })
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+        }
     }
 
     private class AudioDownloadTask extends LegacyTask<String, Integer, String> {
+        private final io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selectedStream;
         private android.app.ProgressDialog progressDialog;
         private String errorMessage;
         private Uri createdDocumentUri;
+
+        AudioDownloadTask(io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selectedStream) {
+            this.selectedStream = selectedStream;
+        }
 
         @Override
         protected void onPreExecute() {
@@ -2540,7 +2580,7 @@ public class VideoActivity extends Activity {
         protected String doInBackground(String... params) {
             File legacyFile = null;
             try {
-                String[] resolved = Manager.getInstance().getAudioDownload(params[0], HttpClient.CONVERSION_TIMEOUT);
+                String[] resolved = Manager.getInstance().getAudioDownload(params[0], selectedStream, HttpClient.CONVERSION_TIMEOUT);
                 if (isCancelled()) return null;
                 String sanitizedTitle = video != null && video.title != null
                         ? video.title.replaceAll("[\\\\\\\\/:*?\\\"<>|]", "_").trim() : params[0];
