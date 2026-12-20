@@ -160,8 +160,8 @@ public class ConfigManager {
         String downloadFolder = prefs.getString(KEY_DOWNLOAD_FOLDER, Config.DEFAULT_DOWNLOAD_FOLDER);
         if (downloadFolder != null && downloadFolder.trim().length() > 0) {
             config.setDownloadFolder(downloadFolder.trim());
-        config.setDownloadTreeUri(prefs.getString(KEY_DOWNLOAD_TREE_URI, null));
         }
+        config.setDownloadTreeUri(prefs.getString(KEY_DOWNLOAD_TREE_URI, null));
 
         if (prefs.contains(KEY_CONVERT_VIDEOS)) {
             config.setStreamPlayback(prefs.getBoolean(KEY_STREAM_PLAYBACK, true));
