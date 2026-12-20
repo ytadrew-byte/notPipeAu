@@ -33,6 +33,7 @@ public class ConfigManager {
     private static final String KEY_ASYNC_SET_VIDEO_URI = "async_set_video_uri";
     private static final String KEY_FULLSCREEN_ROTATE = "fullscreen_rotate_landscape";
     private static final String KEY_DOWNLOAD_FOLDER = "download_folder";
+    private static final String KEY_DOWNLOAD_TREE_URI = "download_tree_uri";
     private static final String KEY_HIDE_SHORTS_RECOMMENDATIONS = "hide_shorts_recommendations";
     private static final String KEY_HIDE_SHORTS_SUBSCRIPTIONS = "hide_shorts_subscriptions";
     private static final String KEY_SHORT_LENGTH_SECONDS = "short_length_seconds";
@@ -107,6 +108,7 @@ public class ConfigManager {
             downloadFolder = Config.DEFAULT_DOWNLOAD_FOLDER;
         }
         editor.putString(KEY_DOWNLOAD_FOLDER, downloadFolder);
+        editor.putString(KEY_DOWNLOAD_TREE_URI, config.getDownloadTreeUri());
         editor.commit();
     }
 
@@ -158,6 +160,7 @@ public class ConfigManager {
         String downloadFolder = prefs.getString(KEY_DOWNLOAD_FOLDER, Config.DEFAULT_DOWNLOAD_FOLDER);
         if (downloadFolder != null && downloadFolder.trim().length() > 0) {
             config.setDownloadFolder(downloadFolder.trim());
+        config.setDownloadTreeUri(prefs.getString(KEY_DOWNLOAD_TREE_URI, null));
         }
 
         if (prefs.contains(KEY_CONVERT_VIDEOS)) {
