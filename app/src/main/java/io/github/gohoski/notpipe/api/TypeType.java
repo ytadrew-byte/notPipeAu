@@ -265,6 +265,10 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
         }
     }
 
+    private long parseAudioLong(String value) {
+        try { return Long.parseLong(value); } catch (Exception ignored) { return 0L; }
+    }
+
     public List<AudioStreamOption> getAudioStreamOptions(String id, int timeout) throws IOException {
         HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/streams/youtube/sabr/bootstrap")
                 .addParam("url", "https://www.youtube.com/watch?v=" + id).build();
@@ -288,8 +292,8 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
             option.itag = itag;
             option.codec = opus ? "opus" : "aac";
             option.extension = opus ? "webm" : "m4a";
-            option.bitrate = stream.getLong("bitrate", 0L);
-            option.size = stream.getLong("contentLength", stream.getLong("size", 0L));
+            option.bitrate = parseAudioLong(stream.getString("bitrate", "0"));
+            option.size = parseAudioLong(stream.getString("contentLength", stream.getString("size", "0")));
             option.original = stream.getBoolean("isOriginal", false);
             option.source = this;
             options.add(option);
