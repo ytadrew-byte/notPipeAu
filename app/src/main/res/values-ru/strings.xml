@@ -209,4 +209,5 @@
     <string name="download_folder_saf_unavailable">Выбор папки доступен начиная с Android 5.0</string>
     <string name="choose_audio_quality">Выберите качество аудио</string>
     <string name="invalid_video_link">Не удалось распознать ссылку на видео YouTube</string>
+    <string name="downloaded_audio_mb">Скачано %1$s МБ</string>
 </resources>
