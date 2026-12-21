@@ -216,4 +216,6 @@
     <string name="new_download">Скачать заново</string>
     <string name="partial_download_saved">Часть файла «%1$s» сохранена. Можно продолжить загрузку позже.</string>
     <string name="retry_download">Повторить</string>
+    <string name="audio_retrying">Соединение прервано. Повторная попытка…</string>
+    <string name="audio_resuming">Возобновление загрузки…</string>
 </resources>
