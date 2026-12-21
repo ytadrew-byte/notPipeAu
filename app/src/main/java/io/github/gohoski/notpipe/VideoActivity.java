@@ -2611,16 +2611,42 @@ public class VideoActivity extends Activity {
                     Uri parentDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri,
                             DocumentsContract.getTreeDocumentId(treeUri));
                     String mimeType = "m4a".equalsIgnoreCase(resolved[1]) ? "audio/mp4" : "audio/webm";
-                    createdDocumentUri = DocumentsContract.createDocument(getContentResolver(), parentDocumentUri, mimeType, fileName);
-                    if (createdDocumentUri == null) throw new IOException("Unable to create file in selected folder");
-                    OutputStream output = getContentResolver().openOutputStream(createdDocumentUri, "w");
-                    if (output == null) throw new IOException("Unable to open file in selected folder");
-                    HttpClient.downloadToStream(resolved[0], output, HttpClient.CONVERSION_TIMEOUT, listener);
-                    if (isCancelled()) {
-                        getContentResolver().delete(createdDocumentUri, null, null);
-                        return null;
+                    Exception lastError = null;
+                    for (int attempt = 1; attempt <= 4; attempt++) {
+                        if (isCancelled()) return null;
+                        try {
+                            createdDocumentUri = DocumentsContract.createDocument(
+                                    getContentResolver(), parentDocumentUri, mimeType, fileName);
+                            if (createdDocumentUri == null)
+                                throw new IOException("Unable to create file in selected folder");
+                            OutputStream output = getContentResolver().openOutputStream(createdDocumentUri, "w");
+                            if (output == null)
+                                throw new IOException("Unable to open file in selected folder");
+                            HttpClient.downloadToStream(resolved[0], output, HttpClient.CONVERSION_TIMEOUT, listener);
+                            if (isCancelled()) {
+                                getContentResolver().delete(createdDocumentUri, null, null);
+                                createdDocumentUri = null;
+                                return null;
+                            }
+                            return fileName;
+                        } catch (Exception e) {
+                            lastError = e;
+                            if (createdDocumentUri != null) {
+                                try { getContentResolver().delete(createdDocumentUri, null, null); } catch (Exception ignored) {}
+                                createdDocumentUri = null;
+                            }
+                            if (attempt == 4 || isCancelled()) break;
+                            publishProgress("P:0");
+                            try {
+                                Thread.sleep(1500L * attempt);
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                                throw new IOException("Download retry interrupted", interrupted);
+                            }
+                        }
                     }
-                    return fileName;
+                    if (lastError instanceof IOException) throw (IOException) lastError;
+                    throw new IOException("Audio download failed after 4 attempts", lastError);
                 }
                 String folderPath = config.getDownloadFolder();
                 if (folderPath == null || folderPath.trim().length() == 0 || !folderPath.startsWith("/"))
@@ -2629,9 +2655,29 @@ public class VideoActivity extends Activity {
                 if (!downloadDir.exists() && !downloadDir.mkdirs()) throw new IOException("Unable to create download folder");
                 if (!downloadDir.isDirectory() || !downloadDir.canWrite()) throw new IOException("Download folder is not writable");
                 legacyFile = new File(downloadDir, fileName);
-                HttpClient.downloadToFile(resolved[0], legacyFile.getAbsolutePath(), HttpClient.CONVERSION_TIMEOUT, listener);
-                if (isCancelled()) { legacyFile.delete(); return null; }
-                return legacyFile.getAbsolutePath();
+                Exception lastError = null;
+                for (int attempt = 1; attempt <= 4; attempt++) {
+                    if (isCancelled()) return null;
+                    try {
+                        HttpClient.downloadToFile(resolved[0], legacyFile.getAbsolutePath(),
+                                HttpClient.CONVERSION_TIMEOUT, listener);
+                        if (isCancelled()) { legacyFile.delete(); return null; }
+                        return legacyFile.getAbsolutePath();
+                    } catch (Exception e) {
+                        lastError = e;
+                        if (legacyFile.exists()) legacyFile.delete();
+                        if (attempt == 4 || isCancelled()) break;
+                        publishProgress("P:0");
+                        try {
+                            Thread.sleep(1500L * attempt);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new IOException("Download retry interrupted", interrupted);
+                        }
+                    }
+                }
+                if (lastError instanceof IOException) throw (IOException) lastError;
+                throw new IOException("Audio download failed after 4 attempts", lastError);
             } catch (Exception e) {
                 e.printStackTrace();
                 errorMessage = e.getMessage();
