@@ -195,4 +195,10 @@
     <string name="choose_audio_quality">Choose audio quality</string>
     <string name="invalid_video_link">Could not recognize a YouTube video link</string>
     <string name="downloaded_audio_mb">Downloaded %1$s MB</string>
+    <string name="incomplete_audio_title">Incomplete download found</string>
+    <string name="incomplete_audio_message">A partial file was saved: %1$s. Would you like to resume it?</string>
+    <string name="resume_download">Resume</string>
+    <string name="new_download">Start new download</string>
+    <string name="partial_download_saved">The partial file %1$s was kept. You can resume it later.</string>
+    <string name="retry_download">Retry</string>
 </resources>
