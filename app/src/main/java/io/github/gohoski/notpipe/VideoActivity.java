@@ -2648,6 +2648,7 @@ public class VideoActivity extends Activity {
                             .show();
                     return;
                 }
+                deletePendingAudioFile(pending);
                 clearPendingAudioDownload(videoId);
             }
             showAudioOptionsDialog(options);
