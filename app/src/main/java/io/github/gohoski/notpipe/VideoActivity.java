@@ -2557,6 +2557,23 @@ public class VideoActivity extends Activity {
             this.selectedStream = selectedStream;
         }
 
+        private long getDocumentSize(Uri uri) throws IOException {
+            android.database.Cursor cursor = null;
+            try {
+                cursor = getContentResolver().query(uri,
+                        new String[]{DocumentsContract.Document.COLUMN_SIZE}, null, null, null);
+                if (cursor != null && cursor.moveToFirst()) {
+                    int index = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE);
+                    if (index >= 0 && !cursor.isNull(index)) return cursor.getLong(index);
+                }
+            } catch (Exception e) {
+                throw new IOException("Unable to determine partial file size in selected folder", e);
+            } finally {
+                if (cursor != null) cursor.close();
+            }
+            return -1;
+        }
+
         @Override
         protected void onPreExecute() {
             progressDialog = new android.app.ProgressDialog(context);
@@ -2612,17 +2629,27 @@ public class VideoActivity extends Activity {
                             DocumentsContract.getTreeDocumentId(treeUri));
                     String mimeType = "m4a".equalsIgnoreCase(resolved[1]) ? "audio/mp4" : "audio/webm";
                     Exception lastError = null;
+                    createdDocumentUri = DocumentsContract.createDocument(
+                            getContentResolver(), parentDocumentUri, mimeType, fileName);
+                    if (createdDocumentUri == null)
+                        throw new IOException("Unable to create file in selected folder");
+
                     for (int attempt = 1; attempt <= 4; attempt++) {
-                        if (isCancelled()) return null;
+                        if (isCancelled()) {
+                            getContentResolver().delete(createdDocumentUri, null, null);
+                            createdDocumentUri = null;
+                            return null;
+                        }
                         try {
-                            createdDocumentUri = DocumentsContract.createDocument(
-                                    getContentResolver(), parentDocumentUri, mimeType, fileName);
-                            if (createdDocumentUri == null)
-                                throw new IOException("Unable to create file in selected folder");
-                            OutputStream output = getContentResolver().openOutputStream(createdDocumentUri, "w");
+                            long offset = attempt == 1 ? 0 : getDocumentSize(createdDocumentUri);
+                            if (offset < 0)
+                                throw new IOException("Selected folder cannot report the partial file size; safe resume is unavailable");
+                            OutputStream output = getContentResolver().openOutputStream(
+                                    createdDocumentUri, offset > 0 ? "wa" : "w");
                             if (output == null)
                                 throw new IOException("Unable to open file in selected folder");
-                            HttpClient.downloadToStream(resolved[0], output, HttpClient.CONVERSION_TIMEOUT, listener);
+                            HttpClient.downloadToStream(resolved[0], output,
+                                    HttpClient.CONVERSION_TIMEOUT, listener, offset);
                             if (isCancelled()) {
                                 getContentResolver().delete(createdDocumentUri, null, null);
                                 createdDocumentUri = null;
@@ -2631,12 +2658,7 @@ public class VideoActivity extends Activity {
                             return fileName;
                         } catch (Exception e) {
                             lastError = e;
-                            if (createdDocumentUri != null) {
-                                try { getContentResolver().delete(createdDocumentUri, null, null); } catch (Exception ignored) {}
-                                createdDocumentUri = null;
-                            }
                             if (attempt == 4 || isCancelled()) break;
-                            publishProgress("P:0");
                             try {
                                 Thread.sleep(1500L * attempt);
                             } catch (InterruptedException interrupted) {
@@ -2655,19 +2677,21 @@ public class VideoActivity extends Activity {
                 if (!downloadDir.exists() && !downloadDir.mkdirs()) throw new IOException("Unable to create download folder");
                 if (!downloadDir.isDirectory() || !downloadDir.canWrite()) throw new IOException("Download folder is not writable");
                 legacyFile = new File(downloadDir, fileName);
+                if (legacyFile.exists() && !legacyFile.delete())
+                    throw new IOException("Unable to replace existing audio file");
                 Exception lastError = null;
                 for (int attempt = 1; attempt <= 4; attempt++) {
-                    if (isCancelled()) return null;
+                    if (isCancelled()) { legacyFile.delete(); return null; }
                     try {
-                        HttpClient.downloadToFile(resolved[0], legacyFile.getAbsolutePath(),
-                                HttpClient.CONVERSION_TIMEOUT, listener);
+                        long offset = legacyFile.exists() ? legacyFile.length() : 0;
+                        java.io.FileOutputStream output = new java.io.FileOutputStream(legacyFile, offset > 0);
+                        HttpClient.downloadToStream(resolved[0], output,
+                                HttpClient.CONVERSION_TIMEOUT, listener, offset);
                         if (isCancelled()) { legacyFile.delete(); return null; }
                         return legacyFile.getAbsolutePath();
                     } catch (Exception e) {
                         lastError = e;
-                        if (legacyFile.exists()) legacyFile.delete();
                         if (attempt == 4 || isCancelled()) break;
-                        publishProgress("P:0");
                         try {
                             Thread.sleep(1500L * attempt);
                         } catch (InterruptedException interrupted) {
