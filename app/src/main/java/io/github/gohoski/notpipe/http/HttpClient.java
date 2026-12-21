@@ -287,6 +287,7 @@ public class HttpClient {
                                          DownloadProgressListener listener, long offset) throws IOException {
         if (offset < 0) throw new IOException("Invalid download offset");
         HttpRequest request = new HttpRequest(urlString);
+        request.addHeader("Accept-Encoding", "identity");
         if (offset > 0) request.addHeader("Range", "bytes=" + offset + "-");
 
         InputStream in = null;
