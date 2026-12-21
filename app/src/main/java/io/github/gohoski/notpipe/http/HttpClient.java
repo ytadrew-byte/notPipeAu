@@ -5,6 +5,7 @@ import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.EOFException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -293,6 +294,10 @@ public class HttpClient {
                     throw new IOException("Download aborted by client request.");
                 }
             }
+            if (totalBytes > 0 && bytesDownloaded != totalBytes) {
+                throw new EOFException("Incomplete download: received " + bytesDownloaded
+                        + " of " + totalBytes + " bytes");
+            }
             bout.flush();
         } finally {
             if (in != null) try { in.close(); } catch (IOException ignored) {}
@@ -339,6 +344,11 @@ public class HttpClient {
                         throw new IOException("Download aborted by client request.");
                     }
                 }
+            }
+
+            if (totalBytes > 0 && bytesDownloaded != totalBytes) {
+                throw new EOFException("Incomplete download: received " + bytesDownloaded
+                        + " of " + totalBytes + " bytes");
             }
 
             // Push any remaining bytes from the 64 KB Java buffer out to the file
