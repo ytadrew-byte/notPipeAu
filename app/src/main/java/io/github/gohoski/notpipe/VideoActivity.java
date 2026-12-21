@@ -2512,6 +2512,81 @@ public class VideoActivity extends Activity {
         new AudioOptionsTask().execute(videoId);
     }
 
+    private static class PendingAudioDownload {
+        String videoId;
+        String itag;
+        String codec;
+        String extension;
+        String fileName;
+        String treeUri;
+        String documentUri;
+        String filePath;
+    }
+
+    private android.content.SharedPreferences getAudioDownloadPreferences() {
+        return getSharedPreferences("pending_audio_downloads", MODE_PRIVATE);
+    }
+
+    private String pendingAudioKey(String id, String field) {
+        return "audio_" + id + "_" + field;
+    }
+
+    private PendingAudioDownload getPendingAudioDownload(String id) {
+        if (id == null) return null;
+        android.content.SharedPreferences prefs = getAudioDownloadPreferences();
+        String itag = prefs.getString(pendingAudioKey(id, "itag"), null);
+        if (itag == null) return null;
+        PendingAudioDownload pending = new PendingAudioDownload();
+        pending.videoId = id;
+        pending.itag = itag;
+        pending.codec = prefs.getString(pendingAudioKey(id, "codec"), "");
+        pending.extension = prefs.getString(pendingAudioKey(id, "extension"), "");
+        pending.fileName = prefs.getString(pendingAudioKey(id, "fileName"), "");
+        pending.treeUri = prefs.getString(pendingAudioKey(id, "treeUri"), null);
+        pending.documentUri = prefs.getString(pendingAudioKey(id, "documentUri"), null);
+        pending.filePath = prefs.getString(pendingAudioKey(id, "filePath"), null);
+        return pending;
+    }
+
+    private void savePendingAudioDownload(String id,
+            io.github.gohoski.notpipe.api.TypeType.AudioStreamOption option,
+            String fileName, String treeUri, Uri documentUri, String filePath) {
+        android.content.SharedPreferences.Editor editor = getAudioDownloadPreferences().edit();
+        editor.putString(pendingAudioKey(id, "itag"), option.itag);
+        editor.putString(pendingAudioKey(id, "codec"), option.codec);
+        editor.putString(pendingAudioKey(id, "extension"), option.extension);
+        editor.putString(pendingAudioKey(id, "fileName"), fileName);
+        if (treeUri != null) editor.putString(pendingAudioKey(id, "treeUri"), treeUri);
+        else editor.remove(pendingAudioKey(id, "treeUri"));
+        if (documentUri != null) editor.putString(pendingAudioKey(id, "documentUri"), documentUri.toString());
+        else editor.remove(pendingAudioKey(id, "documentUri"));
+        if (filePath != null) editor.putString(pendingAudioKey(id, "filePath"), filePath);
+        else editor.remove(pendingAudioKey(id, "filePath"));
+        editor.apply();
+    }
+
+    private void clearPendingAudioDownload(String id) {
+        if (id == null) return;
+        android.content.SharedPreferences.Editor editor = getAudioDownloadPreferences().edit();
+        String[] fields = new String[]{"itag", "codec", "extension", "fileName", "treeUri", "documentUri", "filePath"};
+        for (String field : fields) editor.remove(pendingAudioKey(id, field));
+        editor.apply();
+    }
+
+    private void showAudioOptionsDialog(final List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> options) {
+        final String[] labels = new String[options.size()];
+        for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).getDisplayName();
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.choose_audio_quality)
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        new AudioDownloadTask(options.get(which), null).execute(videoId);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private class AudioOptionsTask extends LegacyTask<String, Void, List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption>> {
         private String errorMessage;
 
@@ -2532,18 +2607,38 @@ public class VideoActivity extends Activity {
                 Toast.makeText(context, errorMessage != null ? errorMessage : getString(R.string.download_failed), Toast.LENGTH_LONG).show();
                 return;
             }
-            final String[] labels = new String[options.size()];
-            for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).getDisplayName();
-            new AlertDialog.Builder(context)
-                    .setTitle(R.string.choose_audio_quality)
-                    .setItems(labels, new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialog, int which) {
-                            new AudioDownloadTask(options.get(which)).execute(videoId);
-                        }
-                    })
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
+            final PendingAudioDownload pending = getPendingAudioDownload(videoId);
+            if (pending != null) {
+                io.github.gohoski.notpipe.api.TypeType.AudioStreamOption resumeOption = null;
+                for (io.github.gohoski.notpipe.api.TypeType.AudioStreamOption option : options) {
+                    if (pending.itag.equals(option.itag)) {
+                        resumeOption = option;
+                        break;
+                    }
+                }
+                if (resumeOption != null) {
+                    final io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selected = resumeOption;
+                    new AlertDialog.Builder(context)
+                            .setTitle(R.string.incomplete_audio_title)
+                            .setMessage(getString(R.string.incomplete_audio_message, pending.fileName))
+                            .setPositiveButton(R.string.resume_download, new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface dialog, int which) {
+                                    new AudioDownloadTask(selected, pending).execute(videoId);
+                                }
+                            })
+                            .setNeutralButton(R.string.new_download, new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface dialog, int which) {
+                                    clearPendingAudioDownload(videoId);
+                                    showAudioOptionsDialog(options);
+                                }
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                    return;
+                }
+                clearPendingAudioDownload(videoId);
+            }
+            showAudioOptionsDialog(options);
         }
     }
 
@@ -2552,9 +2647,12 @@ public class VideoActivity extends Activity {
         private android.app.ProgressDialog progressDialog;
         private String errorMessage;
         private Uri createdDocumentUri;
+        private final PendingAudioDownload pendingDownload;
 
-        AudioDownloadTask(io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selectedStream) {
+        AudioDownloadTask(io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selectedStream,
+                          PendingAudioDownload pendingDownload) {
             this.selectedStream = selectedStream;
+            this.pendingDownload = pendingDownload;
         }
 
         private void setProgressBarVisible(boolean visible) {
@@ -2611,8 +2709,11 @@ public class VideoActivity extends Activity {
                 String sanitizedTitle = video != null && video.title != null
                         ? video.title.replaceAll("[\\\\\\\\/:*?\\\"<>|]", "_").trim() : params[0];
                 if (sanitizedTitle.length() == 0) sanitizedTitle = params[0];
-                final String fileName = sanitizedTitle + "." + resolved[1];
-                final String treeUriString = config.getDownloadTreeUri();
+                final String fileName = pendingDownload != null && pendingDownload.fileName != null
+                        && pendingDownload.fileName.length() > 0
+                        ? pendingDownload.fileName : sanitizedTitle + "." + resolved[1];
+                final String treeUriString = pendingDownload != null
+                        ? pendingDownload.treeUri : config.getDownloadTreeUri();
                 HttpClient.DownloadProgressListener listener = new HttpClient.DownloadProgressListener() {
                     private long lastUpdateTime;
                     @Override public boolean onProgress(long bytesDownloaded, long totalBytes) {
@@ -2637,14 +2738,21 @@ public class VideoActivity extends Activity {
                             DocumentsContract.getTreeDocumentId(treeUri));
                     String mimeType = "m4a".equalsIgnoreCase(resolved[1]) ? "audio/mp4" : "audio/webm";
                     Exception lastError = null;
-                    createdDocumentUri = DocumentsContract.createDocument(
-                            getContentResolver(), parentDocumentUri, mimeType, fileName);
-                    if (createdDocumentUri == null)
-                        throw new IOException("Unable to create file in selected folder");
+                    if (pendingDownload != null && pendingDownload.documentUri != null) {
+                        createdDocumentUri = Uri.parse(pendingDownload.documentUri);
+                    } else {
+                        createdDocumentUri = DocumentsContract.createDocument(
+                                getContentResolver(), parentDocumentUri, mimeType, fileName);
+                        if (createdDocumentUri == null)
+                            throw new IOException("Unable to create file in selected folder");
+                        savePendingAudioDownload(params[0], selectedStream, fileName,
+                                treeUriString, createdDocumentUri, null);
+                    }
 
                     for (int attempt = 1; attempt <= 4; attempt++) {
                         if (isCancelled()) {
                             getContentResolver().delete(createdDocumentUri, null, null);
+                            clearPendingAudioDownload(params[0]);
                             createdDocumentUri = null;
                             return null;
                         }
@@ -2660,9 +2768,11 @@ public class VideoActivity extends Activity {
                                     HttpClient.CONVERSION_TIMEOUT, listener, offset);
                             if (isCancelled()) {
                                 getContentResolver().delete(createdDocumentUri, null, null);
+                                clearPendingAudioDownload(params[0]);
                                 createdDocumentUri = null;
                                 return null;
                             }
+                            clearPendingAudioDownload(params[0]);
                             return fileName;
                         } catch (Exception e) {
                             lastError = e;
@@ -2684,18 +2794,32 @@ public class VideoActivity extends Activity {
                 File downloadDir = new File(folderPath.trim());
                 if (!downloadDir.exists() && !downloadDir.mkdirs()) throw new IOException("Unable to create download folder");
                 if (!downloadDir.isDirectory() || !downloadDir.canWrite()) throw new IOException("Download folder is not writable");
-                legacyFile = new File(downloadDir, fileName);
-                if (legacyFile.exists() && !legacyFile.delete())
+                legacyFile = pendingDownload != null && pendingDownload.filePath != null
+                        ? new File(pendingDownload.filePath) : new File(downloadDir, fileName);
+                if (pendingDownload == null && legacyFile.exists() && !legacyFile.delete())
                     throw new IOException("Unable to replace existing audio file");
+                if (pendingDownload == null) {
+                    savePendingAudioDownload(params[0], selectedStream, fileName,
+                            null, null, legacyFile.getAbsolutePath());
+                }
                 Exception lastError = null;
                 for (int attempt = 1; attempt <= 4; attempt++) {
-                    if (isCancelled()) { legacyFile.delete(); return null; }
+                    if (isCancelled()) {
+                        legacyFile.delete();
+                        clearPendingAudioDownload(params[0]);
+                        return null;
+                    }
                     try {
                         long offset = legacyFile.exists() ? legacyFile.length() : 0;
                         java.io.FileOutputStream output = new java.io.FileOutputStream(legacyFile, offset > 0);
                         HttpClient.downloadToStream(resolved[0], output,
                                 HttpClient.CONVERSION_TIMEOUT, listener, offset);
-                        if (isCancelled()) { legacyFile.delete(); return null; }
+                        if (isCancelled()) {
+                            legacyFile.delete();
+                            clearPendingAudioDownload(params[0]);
+                            return null;
+                        }
+                        clearPendingAudioDownload(params[0]);
                         return legacyFile.getAbsolutePath();
                     } catch (Exception e) {
                         lastError = e;
@@ -2713,10 +2837,7 @@ public class VideoActivity extends Activity {
             } catch (Exception e) {
                 e.printStackTrace();
                 errorMessage = e.getMessage();
-                if (createdDocumentUri != null) {
-                    try { getContentResolver().delete(createdDocumentUri, null, null); } catch (Exception ignored) {}
-                }
-                if (legacyFile != null && legacyFile.exists()) legacyFile.delete();
+                // Keep the partial file and its metadata so the user can resume later.
                 return null;
             }
         }
@@ -2746,6 +2867,20 @@ public class VideoActivity extends Activity {
                     try { sendBroadcast(new Intent(Intent.ACTION_MEDIA_SCANNER_SCAN_FILE, Uri.fromFile(new File(result)))); }
                     catch (Exception ignored) {}
                 }
+            } else if (!isCancelled() && getPendingAudioDownload(videoId) != null) {
+                final PendingAudioDownload pending = getPendingAudioDownload(videoId);
+                new AlertDialog.Builder(context)
+                        .setTitle(R.string.download_failed)
+                        .setMessage(errorMessage != null && errorMessage.length() > 0
+                                ? errorMessage + "\n\n" + getString(R.string.partial_download_saved, pending.fileName)
+                                : getString(R.string.partial_download_saved, pending.fileName))
+                        .setPositiveButton(R.string.retry_download, new DialogInterface.OnClickListener() {
+                            @Override public void onClick(DialogInterface dialog, int which) {
+                                new AudioDownloadTask(selectedStream, pending).execute(videoId);
+                            }
+                        })
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .show();
             } else if (errorMessage != null && errorMessage.length() > 0) {
                 Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show();
             } else if (!isCancelled()) {
@@ -2758,6 +2893,7 @@ public class VideoActivity extends Activity {
             if (createdDocumentUri != null) {
                 try { getContentResolver().delete(createdDocumentUri, null, null); } catch (Exception ignored) {}
             }
+            clearPendingAudioDownload(videoId);
             if (progressDialog != null && progressDialog.isShowing()) progressDialog.dismiss();
         }
     }
