@@ -201,4 +201,6 @@
     <string name="new_download">Start new download</string>
     <string name="partial_download_saved">The partial file %1$s was kept. You can resume it later.</string>
     <string name="retry_download">Retry</string>
+    <string name="audio_retrying">Connection interrupted. Retrying…</string>
+    <string name="audio_resuming">Resuming download…</string>
 </resources>
