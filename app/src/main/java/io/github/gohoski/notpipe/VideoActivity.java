@@ -2876,9 +2876,9 @@ public class VideoActivity extends Activity {
                 progressDialog.setIndeterminate(true);
                 progressDialog.setMessage(getString(R.string.downloaded_audio_mb, value.substring(2)));
             } else if ("S:RETRY".equals(value)) {
-                progressDialog.setMessage(R.string.audio_retrying);
+                progressDialog.setMessage(getString(R.string.audio_retrying));
             } else if ("S:RESUME".equals(value)) {
-                progressDialog.setMessage(R.string.audio_resuming);
+                progressDialog.setMessage(getString(R.string.audio_resuming));
             }
         }
 
