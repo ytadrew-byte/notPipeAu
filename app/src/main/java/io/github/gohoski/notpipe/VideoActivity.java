@@ -2573,6 +2573,17 @@ public class VideoActivity extends Activity {
         editor.apply();
     }
 
+    private void deletePendingAudioFile(PendingAudioDownload pending) {
+        if (pending == null) return;
+        if (pending.documentUri != null) {
+            try { getContentResolver().delete(Uri.parse(pending.documentUri), null, null); }
+            catch (Exception ignored) {}
+        }
+        if (pending.filePath != null) {
+            try { new File(pending.filePath).delete(); } catch (Exception ignored) {}
+        }
+    }
+
     private void showAudioOptionsDialog(final List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> options) {
         final String[] labels = new String[options.size()];
         for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).getDisplayName();
@@ -2628,6 +2639,7 @@ public class VideoActivity extends Activity {
                             })
                             .setNeutralButton(R.string.new_download, new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface dialog, int which) {
+                                    deletePendingAudioFile(pending);
                                     clearPendingAudioDownload(videoId);
                                     showAudioOptionsDialog(options);
                                 }
@@ -2647,6 +2659,7 @@ public class VideoActivity extends Activity {
         private android.app.ProgressDialog progressDialog;
         private String errorMessage;
         private Uri createdDocumentUri;
+        private File createdLegacyFile;
         private final PendingAudioDownload pendingDownload;
 
         AudioDownloadTask(io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selectedStream,
@@ -2800,6 +2813,7 @@ public class VideoActivity extends Activity {
                 if (!downloadDir.isDirectory() || !downloadDir.canWrite()) throw new IOException("Download folder is not writable");
                 legacyFile = pendingDownload != null && pendingDownload.filePath != null
                         ? new File(pendingDownload.filePath) : new File(downloadDir, fileName);
+                createdLegacyFile = legacyFile;
                 if (pendingDownload == null && legacyFile.exists() && !legacyFile.delete())
                     throw new IOException("Unable to replace existing audio file");
                 if (pendingDownload == null) {
@@ -2901,7 +2915,10 @@ public class VideoActivity extends Activity {
         protected void onCancelled() {
             if (createdDocumentUri != null) {
                 try { getContentResolver().delete(createdDocumentUri, null, null); } catch (Exception ignored) {}
+            } else if (pendingDownload != null) {
+                deletePendingAudioFile(pendingDownload);
             }
+            if (createdLegacyFile != null && createdLegacyFile.exists()) createdLegacyFile.delete();
             clearPendingAudioDownload(videoId);
             if (progressDialog != null && progressDialog.isShowing()) progressDialog.dismiss();
         }
