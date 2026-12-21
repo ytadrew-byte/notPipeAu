@@ -276,17 +276,61 @@ public class HttpClient {
      */
     public static void downloadToStream(String urlString, OutputStream output, int timeout,
                                          DownloadProgressListener listener) throws IOException {
-        HttpRequest request = new HttpRequest(urlString, "");
+        downloadToStream(urlString, output, timeout, listener, 0);
+    }
+
+    /**
+     * Downloads a file, optionally appending the remaining bytes of an interrupted transfer.
+     * A non-zero offset is accepted only when the server confirms the exact requested range.
+     */
+    public static void downloadToStream(String urlString, OutputStream output, int timeout,
+                                         DownloadProgressListener listener, long offset) throws IOException {
+        if (offset < 0) throw new IOException("Invalid download offset");
+        HttpRequest request = new HttpRequest(urlString);
+        if (offset > 0) request.addHeader("Range", "bytes=" + offset + "-");
+
         InputStream in = null;
         java.io.BufferedOutputStream bout = null;
         try {
             in = execute(request, timeout);
             long totalBytes = in instanceof ConnectionInputStream
                     ? ((ConnectionInputStream) in).getContentLength() : -1;
+
+            if (in instanceof ConnectionInputStream) {
+                ConnectionInputStream response = (ConnectionInputStream) in;
+                int status = response.getResponseCode();
+                if (offset > 0) {
+                    String contentRange = response.getHeaderField("Content-Range");
+                    if (status != HttpURLConnection.HTTP_PARTIAL || contentRange == null ||
+                            !contentRange.startsWith("bytes ")) {
+                        throw new IOException("Server did not accept the resume request (HTTP " + status + ")");
+                    }
+                    String[] range = contentRange.substring(6).split("[-/]", 3);
+                    if (range.length != 3) throw new IOException("Invalid Content-Range: " + contentRange);
+                    long rangeStart, rangeEnd, rangeTotal;
+                    try {
+                        rangeStart = Long.parseLong(range[0]);
+                        rangeEnd = Long.parseLong(range[1]);
+                        rangeTotal = Long.parseLong(range[2]);
+                    } catch (NumberFormatException e) {
+                        throw new IOException("Invalid Content-Range: " + contentRange, e);
+                    }
+                    if (rangeStart != offset || rangeEnd < rangeStart ||
+                            rangeTotal <= rangeEnd || totalBytes >= 0 && totalBytes != rangeEnd - rangeStart + 1) {
+                        throw new IOException("Server returned a mismatched byte range: " + contentRange);
+                    }
+                    totalBytes = rangeTotal;
+                } else if (status != HttpURLConnection.HTTP_OK) {
+                    throw new IOException("Unexpected HTTP status for full download: " + status);
+                }
+            } else if (offset > 0) {
+                throw new IOException("Cannot verify resumed download response");
+            }
+
             bout = new java.io.BufferedOutputStream(output, 65536);
             byte[] buffer = new byte[16384];
             int bytesRead;
-            long bytesDownloaded = 0;
+            long bytesDownloaded = offset;
             while ((bytesRead = in.read(buffer)) != -1) {
                 bout.write(buffer, 0, bytesRead);
                 bytesDownloaded += bytesRead;
