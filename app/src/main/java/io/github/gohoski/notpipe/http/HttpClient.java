@@ -35,6 +35,11 @@ public class HttpClient {
         boolean onProgress(long bytesDownloaded, long totalBytes);
     }
 
+    public interface DownloadStatusListener extends DownloadProgressListener {
+        /** Called only after the server confirms the requested HTTP byte range. */
+        void onResumeAccepted();
+    }
+
     public static InputStream execute(HttpRequest request) throws IOException {
         return execute(request, TIMEOUT);
     }
@@ -321,6 +326,9 @@ public class HttpClient {
                         throw new IOException("Server returned a mismatched byte range: " + contentRange);
                     }
                     totalBytes = rangeTotal;
+                    if (listener instanceof DownloadStatusListener) {
+                        ((DownloadStatusListener) listener).onResumeAccepted();
+                    }
                 } else if (status != HttpURLConnection.HTTP_OK) {
                     throw new IOException("Unexpected HTTP status for full download: " + status);
                 }
