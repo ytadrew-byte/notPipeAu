@@ -2557,6 +2557,12 @@ public class VideoActivity extends Activity {
             this.selectedStream = selectedStream;
         }
 
+        private void setProgressBarVisible(boolean visible) {
+            if (progressDialog == null || progressDialog.getWindow() == null) return;
+            View progress = progressDialog.getWindow().findViewById(android.R.id.progress);
+            if (progress != null) progress.setVisibility(visible ? View.VISIBLE : View.GONE);
+        }
+
         private long getDocumentSize(Uri uri) throws IOException {
             android.database.Cursor cursor = null;
             try {
@@ -2592,6 +2598,8 @@ public class VideoActivity extends Activity {
                 @Override public void onCancel(DialogInterface dialog) { cancel(true); }
             });
             progressDialog.show();
+            // Until the server provides the total size, show downloaded MB without a misleading bar.
+            setProgressBarVisible(false);
         }
 
         @Override
@@ -2718,10 +2726,12 @@ public class VideoActivity extends Activity {
             if (progressDialog == null || !progressDialog.isShowing() || isCancelled() || values.length == 0) return;
             String value = values[0];
             if (value.startsWith("P:")) {
+                setProgressBarVisible(true);
                 if (progressDialog.isIndeterminate()) progressDialog.setIndeterminate(false);
                 progressDialog.setMessage(getString(R.string.downloading_audio));
                 try { progressDialog.setProgress(Integer.parseInt(value.substring(2))); } catch (NumberFormatException ignored) {}
             } else if (value.startsWith("B:")) {
+                setProgressBarVisible(false);
                 progressDialog.setIndeterminate(true);
                 progressDialog.setMessage(getString(R.string.downloaded_audio_mb, value.substring(2)));
             }
