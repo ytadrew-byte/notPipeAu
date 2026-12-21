@@ -2714,8 +2714,11 @@ public class VideoActivity extends Activity {
                         ? pendingDownload.fileName : sanitizedTitle + "." + resolved[1];
                 final String treeUriString = pendingDownload != null
                         ? pendingDownload.treeUri : config.getDownloadTreeUri();
-                HttpClient.DownloadProgressListener listener = new HttpClient.DownloadProgressListener() {
+                HttpClient.DownloadStatusListener listener = new HttpClient.DownloadStatusListener() {
                     private long lastUpdateTime;
+                    @Override public void onResumeAccepted() {
+                        publishProgress("S:RESUME");
+                    }
                     @Override public boolean onProgress(long bytesDownloaded, long totalBytes) {
                         if (isCancelled()) return false;
                         long now = System.currentTimeMillis();
@@ -2757,7 +2760,7 @@ public class VideoActivity extends Activity {
                             return null;
                         }
                         try {
-                            long offset = attempt == 1 ? 0 : getDocumentSize(createdDocumentUri);
+                            long offset = attempt == 1 && pendingDownload == null ? 0 : getDocumentSize(createdDocumentUri);
                             if (offset < 0)
                                 throw new IOException("Selected folder cannot report the partial file size; safe resume is unavailable");
                             OutputStream output = getContentResolver().openOutputStream(
@@ -2777,6 +2780,7 @@ public class VideoActivity extends Activity {
                         } catch (Exception e) {
                             lastError = e;
                             if (attempt == 4 || isCancelled()) break;
+                            publishProgress("S:RETRY");
                             try {
                                 Thread.sleep(1500L * attempt);
                             } catch (InterruptedException interrupted) {
@@ -2824,6 +2828,7 @@ public class VideoActivity extends Activity {
                     } catch (Exception e) {
                         lastError = e;
                         if (attempt == 4 || isCancelled()) break;
+                        publishProgress("S:RETRY");
                         try {
                             Thread.sleep(1500L * attempt);
                         } catch (InterruptedException interrupted) {
@@ -2855,6 +2860,10 @@ public class VideoActivity extends Activity {
                 setProgressBarVisible(false);
                 progressDialog.setIndeterminate(true);
                 progressDialog.setMessage(getString(R.string.downloaded_audio_mb, value.substring(2)));
+            } else if ("S:RETRY".equals(value)) {
+                progressDialog.setMessage(R.string.audio_retrying);
+            } else if ("S:RESUME".equals(value)) {
+                progressDialog.setMessage(R.string.audio_resuming);
             }
         }
 
