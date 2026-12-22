@@ -11,6 +11,7 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.provider.DocumentsContract;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
@@ -42,6 +43,7 @@ import android.widget.VideoView;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.text.DateFormat;
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -177,11 +179,11 @@ public class VideoActivity extends Activity {
         context = this;
 
         Intent intent = getIntent();
-        Uri uri = intent.getData();
-        if (uri == null) {
-            videoId = intent.getStringExtra("ID");
-        } else {
-            videoId = uri.getHost().contains("youtube.com") ? uri.getQueryParameter("v") : uri.getLastPathSegment();
+        videoId = getVideoIdFromIntent(intent);
+        if (videoId == null || videoId.length() == 0) {
+            Toast.makeText(this, R.string.invalid_video_link, Toast.LENGTH_LONG).show();
+            finish();
+            return;
         }
 
         relatedAdapter = new VideoAdapter(this, R.layout.item_video, relatedVideos);
@@ -228,6 +230,56 @@ public class VideoActivity extends Activity {
             loadVideoTask = new LoadVideoTask();
             loadVideoTask.execute(videoId);
         }
+    }
+
+
+    private String getVideoIdFromIntent(Intent intent) {
+        if (intent == null) return null;
+        String action = intent.getAction();
+        if (Intent.ACTION_SEND.equals(action)) {
+            String shared = intent.getStringExtra(Intent.EXTRA_TEXT);
+            return extractYouTubeId(shared);
+        }
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            return extractYouTubeId(intent.getData().toString());
+        }
+        return intent.getStringExtra("ID");
+    }
+
+    private String extractYouTubeId(String text) {
+        if (text == null) return null;
+        String[] parts = text.trim().split("\\s+");
+        for (int i = 0; i < parts.length; i++) {
+            String candidate = parts[i].replaceAll("^[\\(\\[\\{<]+|[\\)\\]\\}>,.]+$", "");
+            try {
+                Uri uri = Uri.parse(candidate);
+                String host = uri.getHost();
+                if (host == null) continue;
+                host = host.toLowerCase(Locale.US);
+                if ("youtu.be".equals(host)) {
+                    String id = uri.getLastPathSegment();
+                    if (isValidYouTubeId(id)) return id;
+                } else if (host.equals("youtube.com") || host.endsWith(".youtube.com")) {
+                    String id = uri.getQueryParameter("v");
+                    if (!isValidYouTubeId(id)) {
+                        String path = uri.getPath();
+                        if (path != null) {
+                            String[] segments = path.split("/");
+                            if (segments.length >= 3 &&
+                                    ("shorts".equals(segments[1]) || "live".equals(segments[1]) || "embed".equals(segments[1]))) {
+                                id = segments[2];
+                            }
+                        }
+                    }
+                    if (isValidYouTubeId(id)) return id;
+                }
+            } catch (Exception ignored) {}
+        }
+        return null;
+    }
+
+    private boolean isValidYouTubeId(String id) {
+        return id != null && id.matches("[A-Za-z0-9_-]{11}");
     }
 
     /**
@@ -2158,6 +2210,9 @@ public class VideoActivity extends Activity {
         if (itemId == R.id.action_video_quality) {
             showQualityDialog();
             return true;
+        } else if (itemId == R.id.action_download_audio) {
+            startAudioDownload();
+            return true;
         } else if (itemId == R.id.action_full_screen) {
             enterFullscreenByConfig();
             return true;
@@ -2446,6 +2501,189 @@ public class VideoActivity extends Activity {
                 spinner.setSelection(i);
                 return;
             }
+        }
+    }
+
+    private void startAudioDownload() {
+        if (video == null || videoId == null || videoId.length() == 0) {
+            Toast.makeText(context, R.string.wait_for_load, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AudioOptionsTask().execute(videoId);
+    }
+
+    private void startAudioDownloadService(
+            io.github.gohoski.notpipe.api.TypeType.AudioStreamOption option,
+            PendingAudioDownload pending) {
+        if (AudioDownloadService.isRunning()) {
+            Toast.makeText(context, R.string.audio_download_running, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Intent intent = new Intent(this, AudioDownloadService.class);
+        intent.setAction(AudioDownloadService.ACTION_START);
+        intent.putExtra("video_id", videoId);
+        intent.putExtra("itag", option.itag);
+        intent.putExtra("codec", option.codec);
+        intent.putExtra("extension", option.extension);
+        intent.putExtra("title", video != null ? video.title : videoId);
+        if (pending != null) {
+            intent.putExtra("file_name", pending.fileName);
+            intent.putExtra("tree_uri", pending.treeUri);
+            intent.putExtra("document_uri", pending.documentUri);
+            intent.putExtra("file_path", pending.filePath);
+        }
+        try {
+            startService(intent);
+            Toast.makeText(context, R.string.audio_download_started, Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(context, R.string.download_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private static class PendingAudioDownload {
+        String videoId;
+        String itag;
+        String codec;
+        String extension;
+        String fileName;
+        String treeUri;
+        String documentUri;
+        String filePath;
+    }
+
+    private android.content.SharedPreferences getAudioDownloadPreferences() {
+        return getSharedPreferences("pending_audio_downloads", MODE_PRIVATE);
+    }
+
+    private String pendingAudioKey(String id, String field) {
+        return "audio_" + id + "_" + field;
+    }
+
+    private PendingAudioDownload getPendingAudioDownload(String id) {
+        if (id == null) return null;
+        android.content.SharedPreferences prefs = getAudioDownloadPreferences();
+        String itag = prefs.getString(pendingAudioKey(id, "itag"), null);
+        if (itag == null) return null;
+        PendingAudioDownload pending = new PendingAudioDownload();
+        pending.videoId = id;
+        pending.itag = itag;
+        pending.codec = prefs.getString(pendingAudioKey(id, "codec"), "");
+        pending.extension = prefs.getString(pendingAudioKey(id, "extension"), "");
+        pending.fileName = prefs.getString(pendingAudioKey(id, "fileName"), "");
+        pending.treeUri = prefs.getString(pendingAudioKey(id, "treeUri"), null);
+        pending.documentUri = prefs.getString(pendingAudioKey(id, "documentUri"), null);
+        pending.filePath = prefs.getString(pendingAudioKey(id, "filePath"), null);
+        return pending;
+    }
+
+    private void savePendingAudioDownload(String id,
+            io.github.gohoski.notpipe.api.TypeType.AudioStreamOption option,
+            String fileName, String treeUri, Uri documentUri, String filePath) {
+        android.content.SharedPreferences.Editor editor = getAudioDownloadPreferences().edit();
+        editor.putString(pendingAudioKey(id, "itag"), option.itag);
+        editor.putString(pendingAudioKey(id, "codec"), option.codec);
+        editor.putString(pendingAudioKey(id, "extension"), option.extension);
+        editor.putString(pendingAudioKey(id, "fileName"), fileName);
+        if (treeUri != null) editor.putString(pendingAudioKey(id, "treeUri"), treeUri);
+        else editor.remove(pendingAudioKey(id, "treeUri"));
+        if (documentUri != null) editor.putString(pendingAudioKey(id, "documentUri"), documentUri.toString());
+        else editor.remove(pendingAudioKey(id, "documentUri"));
+        if (filePath != null) editor.putString(pendingAudioKey(id, "filePath"), filePath);
+        else editor.remove(pendingAudioKey(id, "filePath"));
+        editor.apply();
+    }
+
+    private void clearPendingAudioDownload(String id) {
+        if (id == null) return;
+        android.content.SharedPreferences.Editor editor = getAudioDownloadPreferences().edit();
+        String[] fields = new String[]{"itag", "codec", "extension", "fileName", "treeUri", "documentUri", "filePath"};
+        for (String field : fields) editor.remove(pendingAudioKey(id, field));
+        editor.apply();
+    }
+
+    private void deletePendingAudioFile(PendingAudioDownload pending) {
+        if (pending == null) return;
+        if (pending.documentUri != null) {
+            try { getContentResolver().delete(Uri.parse(pending.documentUri), null, null); }
+            catch (Exception ignored) {}
+        }
+        if (pending.filePath != null) {
+            try { new File(pending.filePath).delete(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void showAudioOptionsDialog(final List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> options) {
+        final String[] labels = new String[options.size()];
+        for (int i = 0; i < options.size(); i++) labels[i] = options.get(i).getDisplayName();
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.choose_audio_quality)
+                .setItems(labels, new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface dialog, int which) {
+                        startAudioDownloadService(options.get(which), null);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private class AudioOptionsTask extends LegacyTask<String, Void, List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption>> {
+        private String errorMessage;
+
+        @Override
+        protected List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> doInBackground(String... params) {
+            try {
+                return Manager.getInstance().getAudioStreamOptions(params[0], HttpClient.CONVERSION_TIMEOUT);
+            } catch (Exception e) {
+                errorMessage = e.getMessage();
+                return null;
+            }
+        }
+
+        @Override
+        protected void onPostExecute(final List<io.github.gohoski.notpipe.api.TypeType.AudioStreamOption> options) {
+            if (isFinishing()) return;
+            if (options == null || options.isEmpty()) {
+                Toast.makeText(context, errorMessage != null ? errorMessage : getString(R.string.download_failed), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (AudioDownloadService.isRunning()) {
+                Toast.makeText(context, R.string.audio_download_running, Toast.LENGTH_SHORT).show();
+                return;
+            }
+            final PendingAudioDownload pending = getPendingAudioDownload(videoId);
+            if (pending != null) {
+                io.github.gohoski.notpipe.api.TypeType.AudioStreamOption resumeOption = null;
+                for (io.github.gohoski.notpipe.api.TypeType.AudioStreamOption option : options) {
+                    if (pending.itag.equals(option.itag)) {
+                        resumeOption = option;
+                        break;
+                    }
+                }
+                if (resumeOption != null) {
+                    final io.github.gohoski.notpipe.api.TypeType.AudioStreamOption selected = resumeOption;
+                    new AlertDialog.Builder(context)
+                            .setTitle(R.string.incomplete_audio_title)
+                            .setMessage(getString(R.string.incomplete_audio_message, pending.fileName))
+                            .setPositiveButton(R.string.resume_download, new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface dialog, int which) {
+                                    startAudioDownloadService(selected, pending);
+                                }
+                            })
+                            .setNeutralButton(R.string.new_download, new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface dialog, int which) {
+                                    deletePendingAudioFile(pending);
+                                    clearPendingAudioDownload(videoId);
+                                    showAudioOptionsDialog(options);
+                                }
+                            })
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .show();
+                    return;
+                }
+                deletePendingAudioFile(pending);
+                clearPendingAudioDownload(videoId);
+            }
+            showAudioOptionsDialog(options);
         }
     }
 

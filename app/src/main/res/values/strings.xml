@@ -95,6 +95,9 @@
     <string name="subscribers">%s subscribers</string>
     <string name="full_screen">Full screen</string>
     <string name="download">Download</string>
+    <string name="download_audio">Download audio</string>
+    <string name="resolving_audio">Resolving audio stream…</string>
+    <string name="downloading_audio">Downloading audio…</string>
     <string name="channel">Channel</string>
     <string name="no_quality">Selected quality is not available, trying 360p</string>
     <string name="content_unavailable">This content is unavailable</string>
@@ -183,4 +186,24 @@
     <string name="instance_connect_failed">Failed to connect to this instance.</string>
     <string name="fetch_video_url_failed">Failed to fetch video URL</string>
     <string name="download_failed_retries">Download failed after multiple attempts.</string>
+    <string name="download_folder_desc">Choose where notPipe saves downloaded audio.</string>
+    <string name="choose_download_folder">Choose folder</string>
+    <string name="download_folder_selected">Folder selected (change)</string>
+    <string name="download_folder_saved">Download folder saved</string>
+    <string name="download_folder_error">Could not save access to the selected folder</string>
+    <string name="download_folder_saf_unavailable">Folder selection requires Android 5.0 or later</string>
+    <string name="choose_audio_quality">Choose audio quality</string>
+    <string name="invalid_video_link">Could not recognize a YouTube video link</string>
+    <string name="downloaded_audio_mb">Downloaded %1$s MB</string>
+    <string name="incomplete_audio_title">Incomplete download found</string>
+    <string name="incomplete_audio_message">A partial file was saved: %1$s. Would you like to resume it?</string>
+    <string name="resume_download">Resume</string>
+    <string name="new_download">Start new download</string>
+    <string name="partial_download_saved">The partial file %1$s was kept. You can resume it later.</string>
+    <string name="retry_download">Retry</string>
+    <string name="audio_retrying">Connection interrupted. Retrying…</string>
+    <string name="audio_resuming">Resuming download…</string>
+    <string name="audio_download_started">Audio download started in background</string>
+    <string name="audio_notification_complete">Audio file saved successfully</string>
+    <string name="audio_download_running">An audio download is already running</string>
 </resources>

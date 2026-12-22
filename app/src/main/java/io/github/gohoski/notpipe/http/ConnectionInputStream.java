@@ -73,4 +73,12 @@ class ConnectionInputStream extends InputStream {
     public long getContentLength() {
         return connection.getContentLength();
     }
+
+    public int getResponseCode() throws IOException {
+        return connection.getResponseCode();
+    }
+
+    public String getHeaderField(String name) {
+        return connection.getHeaderField(name);
+    }
 }

@@ -242,6 +242,125 @@ public class TypeType implements Metadata, VideoStream, ChannelApi {
         throw new IOException("Downloader stream ended without returning an artifact URL");
     }
 
+    /**
+     * Creates an audio-only download job, preferring the original Opus stream.
+     * Returns the completed artifact URL and its file extension.
+     */
+    public static class AudioStreamOption {
+        public String itag;
+        public String codec;
+        public String extension;
+        public long bitrate;
+        public long size;
+        public boolean original;
+        public TypeType source;
+
+        public String getDisplayName() {
+            StringBuilder label = new StringBuilder();
+            label.append(codec.toUpperCase()).append(" · ").append(extension.toUpperCase());
+            if (bitrate > 0) label.append(" · ").append(bitrate / 1000).append(" kbps");
+            if (size > 0) label.append(" · ").append(size / (1024 * 1024)).append(" MB");
+            if (original) label.append(" · original");
+            return label.toString();
+        }
+    }
+
+    private long parseAudioLong(String value) {
+        try { return Long.parseLong(value); } catch (Exception ignored) { return 0L; }
+    }
+
+    public List<AudioStreamOption> getAudioStreamOptions(String id, int timeout) throws IOException {
+        HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/streams/youtube/sabr/bootstrap")
+                .addParam("url", "https://www.youtube.com/watch?v=" + id).build();
+        JSONObject bootstrap = JSON.getObject(HttpClient.executeToString(req, timeout));
+        JSONArray audioStreams = bootstrap.getArray("audioStreams");
+        if (audioStreams == null || audioStreams.size() == 0) {
+            throw new IOException("No audio streams available");
+        }
+
+        List<AudioStreamOption> options = new ArrayList<AudioStreamOption>();
+        for (int i = 0; i < audioStreams.size(); i++) {
+            JSONObject stream = audioStreams.getObject(i);
+            String rawCodec = stream.getString("codec", "").toLowerCase();
+            boolean opus = rawCodec.contains("opus");
+            boolean aac = rawCodec.contains("mp4a") || rawCodec.contains("aac");
+            if (!opus && !aac) continue;
+            String itag = String.valueOf(stream.getInt("itag", 0));
+            if ("0".equals(itag)) continue;
+
+            AudioStreamOption option = new AudioStreamOption();
+            option.itag = itag;
+            option.codec = opus ? "opus" : "aac";
+            option.extension = opus ? "webm" : "m4a";
+            option.bitrate = parseAudioLong(stream.getString("bitrate", "0"));
+            option.size = parseAudioLong(stream.getString("contentLength", stream.getString("size", "0")));
+            option.original = stream.getBoolean("isOriginal", false);
+            option.source = this;
+            options.add(option);
+        }
+        if (options.isEmpty()) throw new IOException("No supported Opus or AAC audio streams");
+        return options;
+    }
+
+    public String[] getAudioDownload(String id, int timeout) throws IOException {
+        List<AudioStreamOption> options = getAudioStreamOptions(id, timeout);
+        return getAudioDownload(id, options.get(0), timeout);
+    }
+
+    public String[] getAudioDownload(String id, AudioStreamOption selected, int timeout) throws IOException {
+        if (selected == null) throw new IOException("No audio stream selected");
+        String extension = selected.extension;
+        String codec = selected.codec;
+        String body = "{\"url\":\"https://www.youtube.com/watch?v=" + id + "\","
+                + "\"options\":{"
+                + "\"mode\":\"audio\","
+                + "\"format\":\"" + extension + "\","
+                + "\"audioItag\":\"" + selected.itag + "\","
+                + "\"audioCodec\":\"" + codec + "\","
+                + "\"allowQualityFallback\":false,"
+                + "\"sponsorBlock\":false,"
+                + "\"thumbnailOnly\":false}}";
+
+        HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs", "POST").body(body).build();
+        JSONObject response = JSON.getObject(HttpClient.executeToString(req, timeout));
+        String jobId = response.getString("id");
+        req = new HttpRequest.Builder(baseUrl, "/api/downloader/jobs/" + jobId + "/events")
+                .addHeader("Accept", "text/event-stream").build();
+
+        InputStream in = null;
+        BufferedReader reader = null;
+        try {
+            in = HttpClient.execute(req, timeout);
+            reader = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            String line;
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+                if (line.startsWith("data: ")) {
+                    String data = line.substring(5).trim();
+                    if (data.length() > 0) {
+                        JSONObject eventJson = JSON.getObject(data);
+                        String status = eventJson.getString("status", "");
+                        if ("done".equals(status)) {
+                            return new String[] {
+                                    Utils.parseUrl(baseUrl, eventJson.getString("artifactUrl")),
+                                    extension
+                            };
+                        } else if ("error".equals(status) || "failed".equals(status)) {
+                            throw new IOException(eventJson.getString("error", "Audio download job failed"));
+                        }
+                    }
+                }
+            }
+        } finally {
+            if (reader != null) {
+                try { reader.close(); } catch (IOException ignored) {}
+            } else if (in != null) {
+                try { in.close(); } catch (IOException ignored) {}
+            }
+        }
+        throw new IOException("Audio download job ended without returning an artifact URL");
+    }
+
     @Override
     public List<VideoInfo> getRelated(String id) throws IOException {
         HttpRequest req = new HttpRequest.Builder(baseUrl, "/api/streams/youtube/sabr")

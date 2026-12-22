@@ -27,6 +27,7 @@ public class Config {
     private boolean asyncSetVideoUri;
     private boolean fullscreenRotateLandscape;
     private String downloadFolder;
+    private String downloadTreeUri;
     private boolean hideShortsRecommendations;
     private boolean hideShortsSubscriptions;
     private int shortLengthSeconds;
@@ -67,6 +68,7 @@ public class Config {
         asyncSetVideoUri = other.asyncSetVideoUri;
         fullscreenRotateLandscape = other.fullscreenRotateLandscape;
         downloadFolder = other.downloadFolder;
+        downloadTreeUri = other.downloadTreeUri;
         hideShortsRecommendations = other.hideShortsRecommendations;
         hideShortsSubscriptions = other.hideShortsSubscriptions;
         shortLengthSeconds = other.shortLengthSeconds;
@@ -209,6 +211,10 @@ public class Config {
     public void setDownloadFolder(String folder) {
         this.downloadFolder = folder;
     }
+
+    public String getDownloadTreeUri() { return downloadTreeUri; }
+
+    public void setDownloadTreeUri(String uri) { this.downloadTreeUri = uri; }
 
     public boolean isHideShortsRecommendations() {
         return hideShortsRecommendations;

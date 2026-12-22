@@ -5,6 +5,7 @@ import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.EOFException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -32,6 +33,11 @@ public class HttpClient {
          * @return true to continue downloading, false to abort and clean up.
          */
         boolean onProgress(long bytesDownloaded, long totalBytes);
+    }
+
+    public interface DownloadStatusListener extends DownloadProgressListener {
+        /** Called only after the server confirms the requested HTTP byte range. */
+        void onResumeAccepted();
     }
 
     public static InputStream execute(HttpRequest request) throws IOException {
@@ -273,6 +279,86 @@ public class HttpClient {
      * @param listener Callback for download progress updates
      * @throws IOException If there's an error downloading or saving
      */
+    public static void downloadToStream(String urlString, OutputStream output, int timeout,
+                                         DownloadProgressListener listener) throws IOException {
+        downloadToStream(urlString, output, timeout, listener, 0);
+    }
+
+    /**
+     * Downloads a file, optionally appending the remaining bytes of an interrupted transfer.
+     * A non-zero offset is accepted only when the server confirms the exact requested range.
+     */
+    public static void downloadToStream(String urlString, OutputStream output, int timeout,
+                                         DownloadProgressListener listener, long offset) throws IOException {
+        if (offset < 0) throw new IOException("Invalid download offset");
+        HttpRequest request = new HttpRequest(urlString);
+        request.addHeader("Accept-Encoding", "identity");
+        if (offset > 0) request.addHeader("Range", "bytes=" + offset + "-");
+
+        InputStream in = null;
+        java.io.BufferedOutputStream bout = null;
+        try {
+            in = execute(request, timeout);
+            long totalBytes = in instanceof ConnectionInputStream
+                    ? ((ConnectionInputStream) in).getContentLength() : -1;
+
+            if (in instanceof ConnectionInputStream) {
+                ConnectionInputStream response = (ConnectionInputStream) in;
+                int status = response.getResponseCode();
+                if (offset > 0) {
+                    String contentRange = response.getHeaderField("Content-Range");
+                    if (status != HttpURLConnection.HTTP_PARTIAL || contentRange == null ||
+                            !contentRange.startsWith("bytes ")) {
+                        throw new IOException("Server did not accept the resume request (HTTP " + status + ")");
+                    }
+                    String[] range = contentRange.substring(6).split("[-/]", 3);
+                    if (range.length != 3) throw new IOException("Invalid Content-Range: " + contentRange);
+                    long rangeStart, rangeEnd, rangeTotal;
+                    try {
+                        rangeStart = Long.parseLong(range[0]);
+                        rangeEnd = Long.parseLong(range[1]);
+                        rangeTotal = Long.parseLong(range[2]);
+                    } catch (NumberFormatException e) {
+                        throw new IOException("Invalid Content-Range: " + contentRange, e);
+                    }
+                    if (rangeStart != offset || rangeEnd < rangeStart ||
+                            rangeTotal <= rangeEnd || totalBytes >= 0 && totalBytes != rangeEnd - rangeStart + 1) {
+                        throw new IOException("Server returned a mismatched byte range: " + contentRange);
+                    }
+                    totalBytes = rangeTotal;
+                    if (listener instanceof DownloadStatusListener) {
+                        ((DownloadStatusListener) listener).onResumeAccepted();
+                    }
+                } else if (status != HttpURLConnection.HTTP_OK) {
+                    throw new IOException("Unexpected HTTP status for full download: " + status);
+                }
+            } else if (offset > 0) {
+                throw new IOException("Cannot verify resumed download response");
+            }
+
+            bout = new java.io.BufferedOutputStream(output, 65536);
+            byte[] buffer = new byte[16384];
+            int bytesRead;
+            long bytesDownloaded = offset;
+            while ((bytesRead = in.read(buffer)) != -1) {
+                bout.write(buffer, 0, bytesRead);
+                bytesDownloaded += bytesRead;
+                if (listener != null && !listener.onProgress(bytesDownloaded, totalBytes)) {
+                    throw new IOException("Download aborted by client request.");
+                }
+            }
+            if (totalBytes > 0 && bytesDownloaded != totalBytes) {
+                throw new EOFException("Incomplete download: received " + bytesDownloaded
+                        + " of " + totalBytes + " bytes");
+            }
+            bout.flush();
+        } finally {
+            if (in != null) try { in.close(); } catch (IOException ignored) {}
+            if (bout != null) try { bout.close(); } catch (IOException ignored) {}
+            else if (output != null) try { output.close(); } catch (IOException ignored) {}
+        }
+    }
+
     public static void downloadToFile(String urlString, String outputPath, int timeout, DownloadProgressListener listener) throws IOException {
         HttpRequest request = new HttpRequest(urlString, "");
         InputStream in = null;
@@ -311,6 +397,11 @@ public class HttpClient {
                         throw new IOException("Download aborted by client request.");
                     }
                 }
+            }
+
+            if (totalBytes > 0 && bytesDownloaded != totalBytes) {
+                throw new EOFException("Incomplete download: received " + bytesDownloaded
+                        + " of " + totalBytes + " bytes");
             }
 
             // Push any remaining bytes from the 64 KB Java buffer out to the file

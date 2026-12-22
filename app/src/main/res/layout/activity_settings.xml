@@ -293,6 +293,27 @@
             <TextView
                 android:layout_width="fill_parent"
                 android:layout_height="wrap_content"
+                android:text="@string/download_folder"
+                android:textStyle="bold"
+                android:textSize="20sp"
+                android:paddingTop="24dp"
+                android:textColor="@android:color/primary_text_dark"/>
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/download_folder_desc"/>
+
+            <Button
+                android:id="@+id/download_folder_btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/choose_download_folder"/>
+
+
+            <TextView
+                android:layout_width="fill_parent"
+                android:layout_height="wrap_content"
                 android:paddingTop="24dp"
                 android:text="@string/setting_footer"
                 android:textStyle="italic"/>
