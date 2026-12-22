@@ -220,4 +220,5 @@
     <string name="audio_resuming">Возобновление загрузки…</string>
     <string name="audio_download_started">Загрузка аудио продолжится в фоне</string>
     <string name="audio_notification_complete">Аудиофайл успешно сохранён</string>
+    <string name="audio_download_running">Уже выполняется загрузка аудио</string>
 </resources>
