@@ -2515,6 +2515,10 @@ public class VideoActivity extends Activity {
     private void startAudioDownloadService(
             io.github.gohoski.notpipe.api.TypeType.AudioStreamOption option,
             PendingAudioDownload pending) {
+        if (AudioDownloadService.isRunning()) {
+            Toast.makeText(context, R.string.audio_download_running, Toast.LENGTH_SHORT).show();
+            return;
+        }
         Intent intent = new Intent(this, AudioDownloadService.class);
         intent.setAction(AudioDownloadService.ACTION_START);
         intent.putExtra("video_id", videoId);
@@ -2640,6 +2644,10 @@ public class VideoActivity extends Activity {
             if (isFinishing()) return;
             if (options == null || options.isEmpty()) {
                 Toast.makeText(context, errorMessage != null ? errorMessage : getString(R.string.download_failed), Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (AudioDownloadService.isRunning()) {
+                Toast.makeText(context, R.string.audio_download_running, Toast.LENGTH_SHORT).show();
                 return;
             }
             final PendingAudioDownload pending = getPendingAudioDownload(videoId);
