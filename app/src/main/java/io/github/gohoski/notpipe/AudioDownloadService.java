@@ -107,7 +107,8 @@ public class AudioDownloadService extends Service {
             currentFileName = fileName;
 
             Config config = ConfigManager.getInstance().getConfig();
-            String treeUriString = pendingTreeUri != null ? pendingTreeUri : config.getDownloadTreeUri();
+            boolean hasPendingFile = pendingName != null || pendingDocumentUri != null || pendingFilePath != null;
+            String treeUriString = hasPendingFile ? pendingTreeUri : config.getDownloadTreeUri();
             HttpClient.DownloadStatusListener listener = new HttpClient.DownloadStatusListener() {
                 private long lastUpdateTime;
                 @Override public void onResumeAccepted() {
