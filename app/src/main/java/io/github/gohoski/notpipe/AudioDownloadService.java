@@ -31,6 +31,11 @@ public class AudioDownloadService extends Service {
     public static final String ACTION_START = "io.github.gohoski.notpipe.action.START_AUDIO_DOWNLOAD";
     private static final int NOTIFICATION_ID = 7401;
     private static final String PREFS_NAME = "pending_audio_downloads";
+    private static volatile boolean running;
+
+    public static boolean isRunning() {
+        return running;
+    }
 
     private volatile Thread workerThread;
     private NotificationManager notificationManager;
@@ -60,6 +65,7 @@ public class AudioDownloadService extends Service {
                 stopSelf(startId);
                 return START_NOT_STICKY;
             }
+            running = true;
             showNotification(getString(R.string.resolving_audio), 0, -1, true, true);
             if (NotPipe.SDK >= 5) {
                 startForeground(NOTIFICATION_ID, buildNotification(
@@ -278,6 +284,7 @@ public class AudioDownloadService extends Service {
     }
 
     private void finishServiceNotification(String title, String body, boolean failed) {
+        running = false;
         stopForegroundCompat();
         Notification notification = buildNotification(title, body, 0, -1, false, false);
         if (notificationManager != null) notificationManager.notify(NOTIFICATION_ID, notification);
@@ -348,6 +355,7 @@ public class AudioDownloadService extends Service {
 
     @Override
     public void onDestroy() {
+        running = false;
         stopForegroundCompat();
         super.onDestroy();
     }
