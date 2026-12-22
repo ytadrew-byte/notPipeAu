@@ -205,4 +205,5 @@
     <string name="audio_resuming">Resuming download…</string>
     <string name="audio_download_started">Audio download started in background</string>
     <string name="audio_notification_complete">Audio file saved successfully</string>
+    <string name="audio_download_running">An audio download is already running</string>
 </resources>
